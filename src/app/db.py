@@ -1,10 +1,52 @@
 from collections.abc import AsyncGenerator
 import uuid
 
-from sqlalchemy import Column,String,DateTime,ForeignKey
+from datetime import datetime
+from sqlalchemy import Column,String,DateTime,ForeignKey,Text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.ext.asyncio import AsyncSession,create_async_engine , async_sessionmaker
 from sqlalchemy.orm import DeclarativeBase , relationship
+from fastapi_users.db import SQLAlchemyUserDatabase , SQLAlchemyBaseUserTableUUID
 
-DATABASE_URL ="sqlite+aiosqlite://./test.db"
 
+
+DATABASE_URL = "sqlite+aiosqlite:///./test.db"
+
+class Base(DeclarativeBase):
+    pass
+
+
+class User( SQLAlchemyBaseUserTableUUID , Base):
+   posts = relationship( "Posts" , back_populates="user")
+
+
+
+
+
+class Post(Base):
+    __tablename__ = "posts"
+
+    # every entity must have id and it should be primary(must have id ) and unique
+    # uuid means every time we put any post  in database it gives a unique id to it 
+    id = Column(UUID(as_uuid=True),primary_key=True, default=uuid.uuid4)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("user.id"), nullable=False)
+    caption = Column(Text)
+    url = Column(String, nullable=False)
+    file_type = Column(String,nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    file_name = Column(String, nullable=True)
+
+
+engine = create_async_engine(DATABASE_URL)
+async_session_maker = async_sessionmaker(engine, expire_on_commit =False)
+
+async def create_db_and_table():
+
+    async with engine.begin() as conn:
+        # inherit all the classes from declarativebase and add it to database
+        await conn.run_sync(Base.metadata.create_all)
+
+# allow us to access the data base and read & write the data
+async def get_async_session()-> AsyncGenerator[AsyncSession,None]:
+    async with async_session_maker() as session:
+        yield session 
